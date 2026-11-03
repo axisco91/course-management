@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Helpers\GeneralHelpers;
+use App\Rules\UniqueTaxIdentifier;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Auth;
 
 class StudentRequests extends FormRequest
 {
@@ -28,7 +31,11 @@ class StudentRequests extends FormRequest
         return [
             'name' => 'required|string',
             'surname' => 'required|string',
-            'dni' => 'required|string',
+            'dni' => ['bail', 'required', 'string', new UniqueTaxIdentifier(
+                'students', 'dni',
+                GeneralHelpers::urlObtainCompanyId($this->header('origin'), Auth::id()),
+                $this->route('id')
+            )],
             'telephone' => 'required|string',
             'email' => 'email|required',
             'company_id' => 'nullable|exists:companies,id',

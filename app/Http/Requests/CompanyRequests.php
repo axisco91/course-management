@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Helpers\GeneralHelpers;
+use App\Rules\UniqueTaxIdentifier;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Auth;
 
 class CompanyRequests extends FormRequest
 {
@@ -27,6 +30,11 @@ class CompanyRequests extends FormRequest
     {
 
         return [
+            'nif' => ['bail', 'required', 'string', new UniqueTaxIdentifier(
+                'companies', 'nif',
+                GeneralHelpers::urlObtainCompanyId($this->header('origin'), Auth::id()),
+                $this->route('id')
+            )],
             'name' => 'required|string',
             'province_id' => 'required|exists:provinces,id',
         ];

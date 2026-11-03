@@ -39,7 +39,7 @@ class CompanyService
             'regimen' =>$data['regimen'],
             'population_code' => $data['population_code'],
             'agreement' => $data['agreement'],
-            'main_company_id' => isset($data['main_company_id']) ?? null,
+            'main_company_id' => $data['main_company_id'] ?? null,
         ]);
     }
 
