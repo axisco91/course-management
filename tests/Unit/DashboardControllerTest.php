@@ -14,6 +14,34 @@ use ReflectionMethod;
 
 class DashboardControllerTest extends TestCase
 {
+    public function testContractEventsUseContractDatesInsteadOfFormationDates(): void
+    {
+        $contract = (object) [
+            'id' => 217,
+            'student_name' => 'Carmen',
+            'student_surname' => 'Perez',
+            'company_name' => 'Empresa',
+            'beginning' => '2026-11-01',
+            'end' => '2027-02-02',
+            'beginning_formation' => '2026-11-01',
+            'end_formation' => '2026-11-02',
+            'course_id' => 1,
+        ];
+        $controller = new DashboardController();
+        $method = new ReflectionMethod($controller, 'buildMainContractEvents');
+        $method->setAccessible(true);
+
+        $november = $method->invoke($controller, [$contract], '2026-11-01', '2026-11-30');
+        $this->assertCount(1, $november);
+        $this->assertSame('contract_start', $november[0]['meta']['raw']['event_kind']);
+        $this->assertSame('2026-11-01', $november[0]['start']);
+
+        $february = $method->invoke($controller, [$contract], '2027-02-01', '2027-02-28');
+        $this->assertCount(1, $february);
+        $this->assertSame('contract_end', $february[0]['meta']['raw']['event_kind']);
+        $this->assertSame('2027-02-02', $february[0]['start']);
+    }
+
     public function testValidOverlappingContractTakesPriorityOverExcludedDuplicate(): void
     {
         $tracing = $this->makeTracing();

@@ -916,8 +916,8 @@ class DashboardController extends BaseController
             $company = trim((string) ($contract->company_name ?? $contract->company?->name ?? ''));
             $baseTitle = $company !== '' ? "({$company})" : '';
 
-            $start = $this->normalizeDate($contract->beginning_formation ?: $contract->beginning);
-            $end = $this->normalizeDate($contract->end_formation ?: $contract->end);
+            $start = $this->normalizeDate($contract->beginning);
+            $end = $this->normalizeDate($contract->end);
 
             if ($this->isDateInRange($start, $from, $to)) {
                 $visual = $this->getTaskEventVisual($contract, $start);
