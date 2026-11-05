@@ -27,6 +27,8 @@ class TrainingContractResource extends JsonResource
         $data['maximum_renewal_end'] = optional($maximumEnd)->format('Y-m-d');
         $data['previous_contract_id'] = $this->previous_training_contract_id;
         $data['next_contract_id'] = $this->nextRenewal?->id;
+        $periodHours = \App\Services\TrainingContractPeriod::bonusHours($this->resource);
+        $data['period_bonus_hours'] = $periodHours['first'] + $periodHours['second'];
         $data['external_second_year'] = (bool) $this->external_second_year;
         $data['is_second_year_contract'] = $this->external_second_year || ($firstAnniversary
             && Carbon::parse($this->beginning)->gte($firstAnniversary));

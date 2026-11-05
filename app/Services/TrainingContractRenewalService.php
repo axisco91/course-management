@@ -74,6 +74,19 @@ class TrainingContractRenewalService
                 'on_leave_date' => null,
                 'formation_hours' => 0,
             ]);
+            // Only a closed first year is carried forward as historical information.
+            $closedFirstYear = $start->gte(Carbon::parse($root->beginning)->addYear());
+            foreach (['first', 'second'] as $year) {
+                if ($year === 'first' && $closedFirstYear) {
+                    continue;
+                }
+                foreach (["hours_{$year}_year", "bonus_hours_{$year}_year", "formative_hours_{$year}_year"] as $field) {
+                    $renewal->{$field} = 0;
+                }
+                $renewal->{$year === 'first' ? 'daily_hours_1' : 'daily_hours_2'} = 0;
+            }
+            $renewal->total_hours = 0;
+            $renewal->total_days = 0;
             $renewal->save();
             $renewal->update([
                 'number_cfa' => str_pad((string) $renewal->id, 4, '0', STR_PAD_LEFT),

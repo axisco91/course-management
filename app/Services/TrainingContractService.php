@@ -385,8 +385,14 @@ class TrainingContractService
         $total_hours = $this->calculateTotalHours($trainingContractId);
 
         // Obtenemos las horas de bonificación para el primer y segundo año
-        $bonus_hours_first_year = $record->bonus_hours_first_year;
-        $bonus_hours_second_year = $record->bonus_hours_second_year;
+        $periodHours = TrainingContractPeriod::bonusHours($record);
+        $bonus_hours_first_year = $periodHours['first'];
+        $bonus_hours_second_year = $periodHours['second'];
+        if ($bonus_hours_first_year + $bonus_hours_second_year <= 0
+            && $record->bonus_hours_first_year + $record->bonus_hours_second_year > 0) {
+            throw new \DomainException('Las horas bonificadas no corresponden al período actual. Revisa las fechas o vincula el contrato anterior si es una prórroga.');
+        }
+
 
         // Registramos en el log las horas de bonificación obtenidas
         Log::info('Horas de bonificación', [

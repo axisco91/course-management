@@ -35,6 +35,18 @@ class TrainingContractPeriod
         return self::beginning($contract)->addYears($contract->external_second_year ? 1 : 2)->subDay();
     }
 
+    public static function bonusHours(TrainingContract $contract): array
+    {
+        $limit = self::firstYearLimit($contract);
+        $first = !$contract->external_second_year && Carbon::parse($contract->beginning)->lt($limit);
+        $second = $contract->external_second_year || Carbon::parse($contract->end)->gte($limit);
+
+        return [
+            'first' => $first ? (float) $contract->bonus_hours_first_year : 0.0,
+            'second' => $second ? (float) $contract->bonus_hours_second_year : 0.0,
+        ];
+    }
+
     public static function isSecondYear(TrainingContract $contract): bool
     {
         return $contract->external_second_year || Carbon::parse($contract->beginning)->gte(self::firstYearLimit($contract));

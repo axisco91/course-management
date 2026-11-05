@@ -118,6 +118,48 @@ class TrainingContractItineraryRepairTest extends TestCase
         }
     }
 
+    public function test_period_bonus_hours_exclude_history_and_handle_mixed_renewals(): void
+    {
+        $root = $this->original();
+        foreach ([
+            ['2026-10-15', '2027-10-14', 0, 455],
+            ['2026-07-15', '2027-01-14', 908, 455],
+            ['2026-07-15', '2026-10-14', 908, 0],
+        ] as [$start, $end, $first, $second]) {
+            $contract = $this->contract([
+                'original_training_contract_id' => $root->id,
+                'beginning' => $start, 'end' => $end,
+                'bonus_hours_first_year' => 908, 'bonus_hours_second_year' => 455,
+            ]);
+            $this->assertEquals(['first' => $first, 'second' => $second],
+                \App\Services\TrainingContractPeriod::bonusHours($contract));
+            $resource = (new \App\Http\Resources\TrainingContractResource($contract))->resolve();
+            $this->assertEquals($first + $second, $resource['period_bonus_hours']);
+        }
+    }
+
+    public function test_renewals_clear_current_hours_and_keep_only_closed_first_year_history(): void
+    {
+        Schema::create('training_contract_statuses', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('name');
+        });
+        DB::table('training_contract_statuses')->insert(['name' => 'TRAMITACIÓN']);
+        foreach (['2026-10-14', '2026-07-14'] as $end) {
+            $source = $this->original([
+                'end' => $end, 'bonus_hours_first_year' => 908,
+                'hours_first_year' => 1816, 'hours_second_year' => 1820,
+                'bonus_hours_second_year' => 455, 'daily_hours_2' => 2,
+            ]);
+            $renewal = app(\App\Services\TrainingContractRenewalService::class)->create($source, '2027-01-14');
+            $this->assertEquals($end === '2026-10-14' ? 908 : 0, $renewal->bonus_hours_first_year);
+            $this->assertEquals(0, $renewal->bonus_hours_second_year);
+            $this->assertEquals(0, $renewal->hours_second_year);
+            $this->assertEquals(0, $renewal->daily_hours_2);
+            $this->assertEquals(908, $source->fresh()->bonus_hours_first_year);
+        }
+    }
+
     public function test_unlinked_second_year_hours_fail_promptly_without_writes(): void
     {
         $contract = $this->contract();

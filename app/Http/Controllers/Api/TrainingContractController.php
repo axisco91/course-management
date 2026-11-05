@@ -332,9 +332,9 @@ class TrainingContractController extends BaseController
 
         return $this->sendResponse(
             [
-                'training_contract' => TrainingContract::getTrainingContracts($mainCompanyId)
+                'training_contract' => new TrainingContractResource(TrainingContract::getTrainingContracts($mainCompanyId)
                     ->where('training_contracts.id', $contract->id)
-                    ->first(),
+                    ->first()),
                 'training_contract_elements' =>$elements
             ],
             trans('Creado con éxito')
@@ -555,9 +555,9 @@ class TrainingContractController extends BaseController
         $renewal = $service->create($contract, $validated['end']);
 
         return $this->sendResponse([
-            'training_contract' => TrainingContract::getTrainingContracts($mainCompanyId)
+            'training_contract' => new TrainingContractResource(TrainingContract::getTrainingContracts($mainCompanyId)
                 ->where('training_contracts.id', $renewal->id)
-                ->first(),
+                ->first()),
         ], 'Prórroga creada como nuevo contrato.');
     }
 
@@ -785,7 +785,7 @@ class TrainingContractController extends BaseController
         $trainingContract->update($data);
 
         return $this->sendResponse(
-            ['training_contract' => $trainingContract->fresh()],
+            ['training_contract' => new TrainingContractResource($trainingContract->fresh())],
             trans('Guardado con éxito')
         );
     }
@@ -917,9 +917,9 @@ class TrainingContractController extends BaseController
 
                 return $this->sendResponse(
                     [
-                        'training_contract' => TrainingContract::getTrainingContracts($mainCompanyId)
+                        'training_contract' => new TrainingContractResource(TrainingContract::getTrainingContracts($mainCompanyId)
                             ->where('training_contracts.id', $trainingContract->id)
-                            ->first(),
+                            ->first()),
                     ],
                     trans('Obtenido con éxito')
                 );
