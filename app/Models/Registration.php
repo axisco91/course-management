@@ -106,8 +106,23 @@ class Registration extends Model
 
 
     public function scopeStudentCourses($query, $id, $mainCompanyId) {
-        return $query->select('courses.*')
+        return $query->select([
+                'courses.*',
+                'registrations.id as registration_id',
+                'courses.id as course_id',
+                'courses.beginning as beginning_raw',
+                'courses.end as end_raw',
+                'course_types.name as course_type_name',
+                'course_statuses.name as course_status_name',
+                'companies.name as company_name',
+                DB::raw("NULLIF(TRIM(CONCAT_WS(' ', teachers.name, teachers.surname)), '') as teacher_name"),
+                DB::raw('COALESCE(registrations.tracing_id, (SELECT t.id FROM tracings t WHERE t.course_id = registrations.course_id AND t.student_id = registrations.student_id AND t.main_company_id = registrations.main_company_id ORDER BY t.id DESC LIMIT 1)) as tracing_id'),
+            ])
             ->leftJoin('courses', 'registrations.course_id', '=', 'courses.id')
+            ->leftJoin('course_types', 'courses.course_type_id', '=', 'course_types.id')
+            ->leftJoin('course_statuses', 'courses.course_status_id', '=', 'course_statuses.id')
+            ->leftJoin('companies', 'registrations.company_id', '=', 'companies.id')
+            ->leftJoin('teachers', 'courses.teacher_id', '=', 'teachers.id')
             ->where('registrations.student_id', $id)
             ->where('registrations.main_company_id', $mainCompanyId);
     }

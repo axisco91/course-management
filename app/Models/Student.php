@@ -140,7 +140,6 @@ class Student extends Model
 
     public function scopeCompanyStudents($query, $id, $mainCompanyId) {
         return $query->where('company_id', $id)
-            ->where('active', 1)
             ->where('main_company_id', $mainCompanyId);
     }
 
