@@ -14,7 +14,7 @@ class WebPlatform extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['name','url','token','required_moodle_usernames','required_moodle_roles', 'main_company_id'];
+    protected $fillable = ['name','url','token','keys_sender_username','required_moodle_usernames','required_moodle_roles', 'main_company_id'];
 
     protected $casts = [
         'required_moodle_usernames' => 'array',

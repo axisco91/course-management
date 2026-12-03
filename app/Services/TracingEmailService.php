@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\EmailLog;
 use App\Models\Tracing;
 use App\Models\TrainingContractElement;
 use Carbon\Carbon;
@@ -20,11 +21,12 @@ class TracingEmailService
         $tracing->loadMissing([
             'student:id,name,surname,email,user,password',
             'training_contract_element:id,training_tutor,training_tutor_dni',
-            'course:id,name,group,beginning,end,welcome_date,quarter_date,half_date,three_quarters_date,final_date,main_company_id,training_action_id,teacher_id,web_platform_id,moodle_mode,moodle_course_id,moodle_shortname,moodle_sync_status',
+            'course:id,name,group,beginning,end,morning_schedule,afternoon_schedule,course_type_id,welcome_date,quarter_date,half_date,three_quarters_date,final_date,main_company_id,training_action_id,teacher_id,web_platform_id,moodle_mode,moodle_course_id,moodle_shortname,moodle_sync_status',
+            'course.courseType:id,name',
             'course.teacher:id,name,surname,user',
-            'course.webPlatform:id,url,token',
+            'course.webPlatform:id,url,token,keys_sender_username',
             'course.trainingAction:id,formative_action,name,total_hours,training_tutor,web_platform_id',
-            'course.trainingAction.webPlatform:id,url,token',
+            'course.trainingAction.webPlatform:id,url,token,keys_sender_username',
         ]);
 
         $student = $tracing->student;
@@ -35,6 +37,9 @@ class TracingEmailService
         }
 
         $mainCompanyId = $tracing->main_company_id ?? $course->main_company_id;
+        if (empty($options['idempotency_suffix'])) {
+            $options['idempotency_suffix'] = $this->resolveResendSuffix($tracing, $type);
+        }
 
         return match ($type) {
             'welcome' => $this->sendWelcome($tracing, $mainCompanyId, $options),
@@ -43,6 +48,7 @@ class TracingEmailService
             'three_quarters' => $this->sendMilestone($tracing, 'three_quarters', '75%', 'three_quarters_message', 'three_quarters_date_sent', $course->three_quarters_date, $mainCompanyId, $options),
             'final' => $this->sendMilestone($tracing, 'final', 'Fin de curso', 'final_message', 'final_date_sent', $course->final_date, $mainCompanyId, $options),
             'one_week' => $this->sendOneWeekReminder($tracing, $mainCompanyId, $options),
+            'keys' => $this->sendKeys($tracing, $mainCompanyId, $options),
             default => throw new InvalidArgumentException('Tipo de correo no soportado.'),
         };
     }
@@ -266,5 +272,108 @@ class TracingEmailService
         ]);
 
         return $tracing->fresh();
+    }
+
+    private function sendKeys(Tracing $tracing, ?int $mainCompanyId, array $options = []): Tracing
+    {
+        $student = $tracing->student;
+        $course = $tracing->course;
+        $courseTypeName = mb_strtolower(trim((string) ($course->courseType?->name ?? '')), 'UTF-8');
+        if ((int) ($course->course_type_id ?? 0) !== 1 && !str_contains($courseTypeName, 'bonificad')) {
+            throw new InvalidArgumentException('El envío de claves solo está disponible para cursos de formación bonificada.');
+        }
+
+        $webPlatform = $course->webPlatform ?: $course->trainingAction?->webPlatform;
+        $platformUrl = trim((string) ($webPlatform?->url ?? ''));
+        if (!$webPlatform || $platformUrl === '') {
+            throw new InvalidArgumentException('El curso no tiene una plataforma web asociada.');
+        }
+
+        $studentPassword = trim((string) ($student->password ?? ''));
+        if ($studentPassword === '') {
+            throw new InvalidArgumentException('El alumno no tiene contraseña configurada.');
+        }
+
+        $tutorName = $this->resolveTutorName($tracing);
+        if ($tutorName === null) {
+            throw new InvalidArgumentException('No se enviará el correo porque falta configurar el tutor.');
+        }
+
+        $schedules = array_values(array_filter([
+            trim((string) ($course->morning_schedule ?? '')),
+            trim((string) ($course->afternoon_schedule ?? '')),
+        ], fn ($value) => $value !== ''));
+        $courseSchedule = count($schedules) > 0 ? implode(' y ', $schedules) : '-';
+
+        $trainingAction = $course->trainingAction;
+        $senderUsername = trim((string) ($webPlatform->keys_sender_username ?? ''));
+        if ($senderUsername === '') {
+            $senderUsername = 'dinamizador';
+        }
+
+        $messageId = $this->moodleMailDeliveryService->sendTo(
+            $tracing,
+            $this->emailTemplateService->makeMailable(
+                $mainCompanyId,
+                'keys',
+                array_merge($this->templateVariables($tracing, $tutorName), [
+                    'total_hours' => $trainingAction?->total_hours !== null ? (string) $trainingAction->total_hours : '-',
+                    'course_start_date' => $course->beginning ? Carbon::parse($course->beginning)->format('d/m/Y') : '-',
+                    'course_end_date' => $course->end ? Carbon::parse($course->end)->format('d/m/Y') : '-',
+                    'platform_url' => $platformUrl,
+                    'student_password' => $studentPassword,
+                    'course_schedule' => $courseSchedule,
+                ]),
+                $senderUsername,
+                $options['subject'] ?? null,
+                $options['body_html'] ?? null,
+                $webPlatform->id
+            ),
+            [
+                'mail_type' => 'keys',
+                'sender_username' => $senderUsername,
+                'tracing_id' => $tracing->id,
+                'student_id' => $student->id,
+                'course_id' => $course->id,
+                'main_company_id' => $mainCompanyId,
+                'idempotency_suffix' => $options['idempotency_suffix'] ?? null,
+            ]
+        );
+
+        if ($messageId <= 0) {
+            return $tracing->fresh();
+        }
+
+        $tracing->update([
+            'keys_message' => 1,
+            'keys_date_sent' => Carbon::today()->toDateString(),
+        ]);
+
+        return $tracing->fresh();
+    }
+
+    private function resolveResendSuffix(Tracing $tracing, string $type): ?string
+    {
+        $map = [
+            'welcome' => ['flag' => 'welcome_message', 'mail_type' => 'greeting'],
+            'quarter' => ['flag' => 'quarter_message', 'mail_type' => 'quarter'],
+            'half' => ['flag' => 'half_message', 'mail_type' => 'half'],
+            'three_quarters' => ['flag' => 'three_quarters_message', 'mail_type' => 'three_quarters'],
+            'final' => ['flag' => 'final_message', 'mail_type' => 'final'],
+            'one_week' => ['flag' => 'one_week_message', 'mail_type' => 'course_end_reminder'],
+            'keys' => ['flag' => 'keys_message', 'mail_type' => 'keys'],
+        ];
+
+        $config = $map[$type] ?? null;
+        if (!$config || (bool) $tracing->{$config['flag']}) {
+            return null;
+        }
+
+        $sentCount = EmailLog::where('tracing_id', $tracing->id)
+            ->where('mail_type', $config['mail_type'])
+            ->where('status', 'sent')
+            ->count();
+
+        return $sentCount > 0 ? 'resend:'.($sentCount + 1) : null;
     }
 }

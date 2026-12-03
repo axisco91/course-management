@@ -61,6 +61,7 @@ class TracingController extends BaseController
                 'half_message'          => 'tracings.half_message',
                 'three_quarters_message'=> 'tracings.three_quarters_message',
                 'final_message'         => 'tracings.final_message',
+                'keys_message'          => 'tracings.keys_message',
                 // si tienes id/created_at:
                 'id'                    => 'tracings.id',
                 'created_at'            => 'tracings.created_at',

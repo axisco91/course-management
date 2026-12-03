@@ -87,6 +87,7 @@ class WebPlatformController extends BaseController
     public function create(Request $request, MoodleProvisioningClient $moodleClient){
         try {
             $request->validate([
+                'keys_sender_username' => ['nullable', 'string', 'max:255'],
                 'required_moodle_usernames' => ['nullable', 'array'],
                 'required_moodle_usernames.*' => ['string'],
                 'required_moodle_role_shortnames' => ['nullable', 'array'],
@@ -102,7 +103,11 @@ class WebPlatformController extends BaseController
                 'url' => $data['url'] ?? null,
                 'token' => $data['token'] ?? null,
             ]);
-            $moodleClient->assertUsersExist($validationPlatform, $data['required_moodle_usernames']);
+            $usersToValidate = $data['required_moodle_usernames'];
+            if (filled($data['keys_sender_username'] ?? null)) {
+                $usersToValidate[] = trim((string) $data['keys_sender_username']);
+            }
+            $moodleClient->assertUsersExist($validationPlatform, array_values(array_unique($usersToValidate)));
 
             $web = WebPlatform::createWithService($data);
 
@@ -123,6 +128,7 @@ class WebPlatformController extends BaseController
     public function edit($id, Request $request, MoodleProvisioningClient $moodleClient){
         try {
            $request->validate([
+               'keys_sender_username' => ['nullable', 'string', 'max:255'],
                'required_moodle_usernames' => ['nullable', 'array'],
                'required_moodle_usernames.*' => ['string'],
                'required_moodle_role_shortnames' => ['nullable', 'array'],
@@ -150,7 +156,11 @@ class WebPlatformController extends BaseController
             if (filled($data['token'] ?? null)) {
                 $validationPlatform->token = $data['token'];
             }
-            $moodleClient->assertUsersExist($validationPlatform, $data['required_moodle_usernames']);
+            $usersToValidate = $data['required_moodle_usernames'];
+            if (filled($data['keys_sender_username'] ?? null)) {
+                $usersToValidate[] = trim((string) $data['keys_sender_username']);
+            }
+            $moodleClient->assertUsersExist($validationPlatform, array_values(array_unique($usersToValidate)));
 
             $web->updateWithService($data);
 

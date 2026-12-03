@@ -46,6 +46,18 @@ class MoodleCourseController extends BaseController
         }
     }
 
+    public function platformUsers(int $platformId, Request $request, MoodleProvisioningClient $client)
+    {
+        try {
+            return $this->sendResponse(
+                ['users' => $client->searchUsers($this->platform($platformId, $request), (string) $request->query('search', ''))],
+                'Usuarios Moodle obtenidos.'
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $this->connectorError($e)], 422);
+        }
+    }
+
     public function saveTemplate(int $trainingActionId, Request $request, MoodleProvisioningClient $client)
     {
         $data = $request->validate(['web_platform_id' => ['required', 'integer'], 'moodle_course_id' => ['required', 'integer', 'min:1']]);

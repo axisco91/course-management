@@ -11,7 +11,7 @@ class EmailTemplateServiceTest extends TestCase
     {
         $templates = app(EmailTemplateService::class)->catalog(null);
 
-        $this->assertCount(11, $templates);
+        $this->assertCount(12, $templates);
         $this->assertSame([
             'greeting',
             'quarter',
@@ -19,6 +19,7 @@ class EmailTemplateServiceTest extends TestCase
             'three_quarters',
             'final',
             'course_end_reminder',
+            'keys',
             'company_tutor_guide',
             'training_compliance_notice',
             'training_compliance_student_notice',
@@ -61,6 +62,26 @@ class EmailTemplateServiceTest extends TestCase
         $this->assertStringContainsString('Te pedimos que regularices', $student['body_html']);
         $this->assertStringNotContainsString('empresa', strtolower($student['body_html']));
         $this->assertStringNotContainsString('trabajador', strtolower($student['body_html']));
+    }
+
+    public function testItRendersTheKeysTemplate(): void
+    {
+        $rendered = app(EmailTemplateService::class)->render(null, 'keys', [
+            'formative_action' => 'PROTECCIÓN DE DATOS',
+            'total_hours' => '75',
+            'course_start_date' => '28/04/2025',
+            'course_end_date' => '27/05/2025',
+            'platform_url' => 'https://avzformacion.com/aula',
+            'student_password' => 'Avz.2026',
+            'tutor_name' => 'ANTONIO JOSE JIMENEZ AGRAZ',
+            'course_schedule' => '16:00 a 18:30',
+        ]);
+
+        $this->assertSame('ACCESO CURSO PROTECCIÓN DE DATOS', $rendered['subject']);
+        $this->assertStringContainsString('Usuario: DNI letra minúscula', $rendered['body_html']);
+        $this->assertStringContainsString('Contraseña: Avz.2026', $rendered['body_html']);
+        $this->assertStringContainsString('https://avzformacion.com/aula', $rendered['body_html']);
+        $this->assertStringContainsString('16:00 a 18:30', $rendered['body_html']);
     }
 
     public function testItRendersAllowedVariablesAndEscapesTheirValues(): void

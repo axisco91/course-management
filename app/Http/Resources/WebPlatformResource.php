@@ -18,6 +18,7 @@ class WebPlatformResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'url' => $this->url,
+            'keys_sender_username' => $this->keys_sender_username,
             'token_configured' => filled($this->token),
             'required_moodle_usernames' => $this->required_moodle_usernames ?? [],
             'required_moodle_roles' => $this->required_moodle_roles ?? [],

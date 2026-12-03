@@ -28,7 +28,12 @@ class MoodleMailDeliveryService
         $course = $tracing->course;
         $webPlatform = $course?->webPlatform ?: $course?->trainingAction?->webPlatform;
         $recipientUsername = trim((string) ($student?->user ?? ''));
-        $senderUsername = trim((string) ($course?->teacher?->user ?? ''));
+        $customSenderUsername = array_key_exists('sender_username', $context)
+            ? trim((string) ($context['sender_username'] ?? ''))
+            : null;
+        $senderUsername = $customSenderUsername !== null
+            ? $customSenderUsername
+            : trim((string) ($course?->teacher?->user ?? ''));
         $courseShortname = trim((string) ($course?->moodle_shortname ?: $this->resolveCourseShortname($course)));
 
         if (($course?->moodle_mode ?? 'disabled') === 'disabled' || ($course?->moodle_sync_status ?? 'disconnected') !== 'synced') {
@@ -44,7 +49,11 @@ class MoodleMailDeliveryService
         }
 
         if ($senderUsername === '') {
-            throw new InvalidArgumentException('El profesor del curso no tiene usuario de Moodle configurado.');
+            throw new InvalidArgumentException(
+                $customSenderUsername !== null
+                    ? 'No hay usuario remitente de Moodle configurado para este envío.'
+                    : 'El profesor del curso no tiene usuario de Moodle configurado.'
+            );
         }
 
         if (!$webPlatform || empty($webPlatform->url) || empty($webPlatform->token)) {
@@ -128,6 +137,14 @@ class MoodleMailDeliveryService
                 'recipient_username' => $recipientUsername,
                 'message' => $e->getMessage(),
             ]);
+
+            if (str_contains($e->getMessage(), 'Invalid parameter value detected')) {
+                throw new \RuntimeException(
+                    $e->getMessage()." [Curso: {$courseShortname}, Remitente: {$senderUsername}, Alumno: {$recipientUsername}]",
+                    0,
+                    $e
+                );
+            }
 
             throw $e;
         }

@@ -52,6 +52,14 @@ class TracingService
             'final_message' => $data['final_message']
         ];
 
+        if (array_key_exists('keys_date_sent', $data)) {
+            $payload['keys_date_sent'] = $data['keys_date_sent']
+                ? Carbon::createFromFormat('d-m-Y', $data['keys_date_sent'])->format('Y-m-d')
+                : null;
+        }
+        if (array_key_exists('keys_message', $data)) {
+            $payload['keys_message'] = $data['keys_message'];
+        }
         if (array_key_exists('last_connection', $data) && !empty($data['last_connection'])) {
             $payload['last_connection'] = GeneralHelpers::parseDateOrNull($data['last_connection']);
         }

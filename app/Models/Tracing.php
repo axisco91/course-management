@@ -16,7 +16,7 @@ class Tracing extends Model
 
     public $timestamps = true;
 
-    protected $fillable = ['course_id','company_id','student_id','performed_activities','performed_hours','performed_units','follow_up_date','suitability','final_test','questionnaire','welcome_message','quarter_message','half_message','three_quarters_message','final_message','one_week_message','observation', 'welcome_date_sent', 'quarter_date_sent', 'half_date_sent', 'three_quarters_date_sent', 'final_date_sent', 'one_week_date_sent', 'last_connection', 'training_contract_element_id', 'main_company_id'];
+    protected $fillable = ['course_id','company_id','student_id','performed_activities','performed_hours','performed_units','follow_up_date','suitability','final_test','questionnaire','welcome_message','quarter_message','half_message','three_quarters_message','final_message','one_week_message','keys_message','observation', 'welcome_date_sent', 'quarter_date_sent', 'half_date_sent', 'three_quarters_date_sent', 'final_date_sent', 'one_week_date_sent', 'keys_date_sent', 'last_connection', 'training_contract_element_id', 'main_company_id'];
 
     /**
      * @return \Illuminate\Database\Eloquent\Relations\HasOne
@@ -62,7 +62,7 @@ class Tracing extends Model
             ->select('tracings.*')
             ->with([
                 'company:id,name',
-                'student:id,name,surname',
+                'student:id,name,surname,password',
                 'training_contract_element.training_contract.trainingContractStatus:id,name',
                 'course' => function ($q) {
                     $q->select(
@@ -70,18 +70,23 @@ class Tracing extends Model
                         'name',
                         'training_action_id',
                         'teacher_id',
+                        'web_platform_id',
                         'course_status_id',
                         'course_type_id',
                         'group',
                         'beginning',
                         'end',
+                        'morning_schedule',
+                        'afternoon_schedule',
                         'welcome_date',
                         'quarter_date',
                         'half_date',
                         'three_quarters_date',
                         'final_date'
                     )->with([
-                        'trainingAction:id,formative_action,name,number_activities,number_units,total_hours',
+                        'trainingAction:id,formative_action,name,number_activities,number_units,total_hours,web_platform_id',
+                        'trainingAction.webPlatform:id,name,url,keys_sender_username',
+                        'webPlatform:id,name,url,keys_sender_username',
                         'teacher:id,name,surname,user',
                         'courseStatus:id,name',
                         'courseType:id,name',

@@ -16,6 +16,7 @@ class EmailTemplateService
         'three_quarters',
         'final',
         'course_end_reminder',
+        'keys',
         'company_tutor_guide',
         'training_compliance_notice',
         'training_compliance_student_notice',
@@ -205,6 +206,12 @@ class EmailTemplateService
                 'subject' => 'ULTIMO DIA CURSO {{subject_code}}',
                 'variables' => $common,
                 'body_html' => '<p>Estimado/a {{student_name}},</p><p>Te recuerdo que hoy es el último día de la acción formativa <strong>{{formative_action}}</strong>.</p><p>La plataforma permanecerá disponible hasta las 23:59 horas de hoy. Si aún tienes alguna unidad por visualizar, evaluaciones por realizar o la evaluación final pendiente, es importante que lo completes antes de esa hora.</p><p>Una vez finalizado el plazo, el acceso al curso quedará cerrado y no será posible realizar ninguna actividad adicional.</p><p>Te recomiendo revisar tu progreso para asegurarte de que has completado todos los requisitos necesarios para superar la formación.</p><p>Para cualquier consulta de última hora, puedes contactar conmigo a través de la plataforma.</p><p>Recibe un cordial saludo.<br>{{tutor_name}}</p>',
+            ],
+            'keys' => [
+                'name' => 'Envío de claves',
+                'subject' => 'ACCESO CURSO {{formative_action}}',
+                'variables' => array_merge($common, ['total_hours', 'course_start_date', 'platform_url', 'student_password', 'course_schedule']),
+                'body_html' => '<p>Estimado/a alumno/a.</p><p>Ante todo, quisiera darle la Bienvenida a nuestro Centro de Formación Avz para realizar el curso {{formative_action}}.</p><p>El presente curso de formación tiene una duración de {{total_hours}} horas, siendo su fecha de inicio el {{course_start_date}} y la de finalización el {{course_end_date}}.</p><p>Durante este periodo de tiempo deberá realizar su formación consistente en:</p><ul><li>Revisión completa de los Contenidos Interactivos y realización de los Test de Autoevaluación de cada una de las Unidades Didácticas que componen su curso de formación.</li><li>Realización de todas las Actividades de Aprendizaje Evaluables, incluidas en su curso de formación.</li><li>Participación en los Foros de Debate que se incluyen en las Unidades Didácticas de su curso de formación.</li><li>Cumplimentación del Test/s de Evaluación, incluidos en su curso de formación.</li></ul><p>Para poder realizar su curso de formación deberá acceder, a partir de la fecha de inicio de la formación anteriormente indicada, en la siguiente dirección web:<br>{{platform_url}}</p><p>Pinchando en la opción Campus Avz en el Menú Superior de la página web e introduciendo los siguientes datos para realizar el acceso a la plataforma de teleformación:<br>- Usuario: DNI letra minúscula<br>- Contraseña: {{student_password}}</p><p>Nuestro Centro de Formación pone a su disposición un Tutor/a Formativo personal para que pueda dirigirse a él, preferentemente a través del e-mail plataforma de teleformación o mediante la siguiente dirección de correo electrónico tutorias@avzformacion.com, cada vez que le surja una duda o consulta sobre la formación que está realizando. En su caso este tutor es {{tutor_name}}, siendo el horario de atención al alumno {{course_schedule}}.</p><p>Además, podrá contactar con nuestro Equipo de Seguimiento Pedagógico a través del teléfono 910600410, en horario de Lunes a Jueves de 08:30 a 20:00 h. y los Viernes de 08:30 a 15 h., para cualquier aclaración necesaria referente a la mecánica de acceso a la plataforma de teleformación o la realización de la formación.</p><p>Deseando que la formación a desarrollar sea de su agrado le saluda atentamente.</p>',
             ],
             'company_tutor_guide' => [
                 'name' => 'Correo para tutor laboral',

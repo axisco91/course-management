@@ -73,7 +73,16 @@ class MoodleLocalMailClient
         }
 
         if (isset($data['exception']) || isset($data['errorcode'])) {
-            throw new RuntimeException((string) ($data['message'] ?? 'Moodle ha rechazado el mensaje.'));
+            $message = trim((string) ($data['message'] ?? 'Moodle ha rechazado el mensaje.'));
+            $debugInfo = trim((string) ($data['debuginfo'] ?? ''));
+
+            if ($debugInfo !== '' && $debugInfo !== $message) {
+                $message .= ': '.$debugInfo;
+            } elseif (($data['errorcode'] ?? '') === 'invalidparameter') {
+                $message .= ' (Moodle ocultó el detalle porque el modo debug está desactivado; revisa que el remitente esté matriculado como profesor en el curso con permiso local_mail y que el alumno sea un destinatario válido)';
+            }
+
+            throw new RuntimeException($message);
         }
 
         $messageId = (int) ($data['messageid'] ?? 0);

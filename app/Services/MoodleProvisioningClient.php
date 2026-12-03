@@ -131,6 +131,29 @@ class MoodleProvisioningClient
         }
     }
 
+    public function searchUsers(WebPlatform $platform, string $search = ''): array
+    {
+        $term = trim($search);
+        $result = $this->call($platform, 'core_user_get_users', [
+            'criteria' => [
+                ['key' => 'username', 'value' => $term !== '' ? '%'.$term.'%' : '%'],
+            ],
+        ]);
+
+        return collect($result['users'] ?? [])
+            ->filter(fn ($user) => empty($user['suspended']) && filled($user['username'] ?? null))
+            ->map(fn ($user) => [
+                'id' => (int) ($user['id'] ?? 0),
+                'username' => (string) $user['username'],
+                'fullname' => trim((string) ($user['fullname'] ?? trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? '')))),
+                'email' => (string) ($user['email'] ?? ''),
+            ])
+            ->unique('username')
+            ->sortBy('username', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+    }
+
     public function assertProvisioningAvailable(WebPlatform $platform): void
     {
         $siteInfo = $this->call($platform, 'core_webservice_get_site_info');
