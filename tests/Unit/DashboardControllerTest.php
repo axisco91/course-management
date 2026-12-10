@@ -96,6 +96,60 @@ class DashboardControllerTest extends TestCase
         $this->assertTrue($events[0]['meta']['tracing']['is_fallback']);
     }
 
+    public function testTracingEndEventsSplitIntoEndDayAndNextDayFinalEvaluation(): void
+    {
+        $tracing = $this->makeTracing();
+        $tracing->id = 99;
+        $tracing->one_week_message = 1;
+        $tracing->final_message = 0;
+        $tracing->suitability = 'apto';
+        $tracing->setRelation('student', new Student([
+            'id' => 10,
+            'name' => 'FERNANDO',
+            'surname' => 'ROMERO RUZ',
+        ]));
+        $tracing->setRelation('company', new Company([
+            'id' => 20,
+            'name' => 'Empresa de prueba',
+        ]));
+        $tracing->course->setRelation('courseType', null);
+
+        $controller = new DashboardController();
+        $method = new ReflectionMethod($controller, 'buildTracingEvents');
+        $method->setAccessible(true);
+
+        $events = $method->invoke($controller, [$tracing], '2026-07-24', '2026-07-25');
+
+        $this->assertCount(2, $events);
+
+        $this->assertSame('2026-07-24', $events[0]['start']);
+        $this->assertSame('end', $events[0]['meta']['dateKind']);
+        $this->assertTrue($events[0]['meta']['messageSent']);
+
+        $this->assertSame('2026-07-25', $events[1]['start']);
+        $this->assertSame('final', $events[1]['meta']['dateKind']);
+        $this->assertFalse($events[1]['meta']['messageSent']);
+        $this->assertSame('apto', $events[1]['meta']['suitability']);
+    }
+
+    public function testFallbackCourseEventsIncludeEndAndNextDayFinalEvaluation(): void
+    {
+        $course = $this->makeCourse();
+        $course->setRelation('registrations', new Collection([$this->makeRegistration()]));
+
+        $controller = new DashboardController();
+        $method = new ReflectionMethod($controller, 'buildCourseTracingFallbackEvents');
+        $method->setAccessible(true);
+
+        $events = $method->invoke($controller, new Collection([$course]), '2026-07-24', '2026-07-25');
+
+        $this->assertCount(2, $events);
+        $this->assertSame('2026-07-24', $events[0]['start']);
+        $this->assertSame('end', $events[0]['meta']['dateKind']);
+        $this->assertSame('2026-07-25', $events[1]['start']);
+        $this->assertSame('final', $events[1]['meta']['dateKind']);
+    }
+
     private function makeTracing(): Tracing
     {
         $tracing = new Tracing([

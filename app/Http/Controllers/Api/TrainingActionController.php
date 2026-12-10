@@ -6,11 +6,17 @@ use App\Helpers\GeneralHelpers;
 use App\Http\Requests\TrainingActionRequests;
 use App\Http\Resources\TrainingActionResource;
 use App\Models\Course;
+use App\Models\Modality;
+use App\Models\ProfessionalArea;
+use App\Models\ProfessionalFamily;
+use App\Models\Provider;
 use App\Models\TrainingAction;
+use App\Models\TrainingActionFile;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 
 class TrainingActionController extends BaseController
@@ -58,6 +64,62 @@ class TrainingActionController extends BaseController
             }
 
             $query = $query->groupBy('training_actions.id', 'training_actions.name');
+
+            $sort = (string) $request->get('sort', 'name');
+            $dir  = str_starts_with($sort, '-') ? 'desc' : 'asc';
+            $key  = ltrim($sort, '-');
+
+            switch ($key) {
+                case 'formative_action':
+                    $query->orderBy('training_actions.formative_action', $dir);
+                    break;
+                case 'name':
+                    $query->orderBy('training_actions.name', $dir);
+                    break;
+                case 'hours':
+                    $query->orderBy('training_actions.total_hours', $dir);
+                    break;
+                case 'professional_family':
+                    $query->orderBy(
+                        ProfessionalFamily::select('name')
+                            ->whereColumn('professional_families.id', 'training_actions.professional_family_id')
+                            ->limit(1),
+                        $dir
+                    );
+                    break;
+                case 'professional_area':
+                    $query->orderBy(
+                        ProfessionalArea::select('name')
+                            ->whereColumn('professional_areas.id', 'training_actions.professional_area_id')
+                            ->limit(1),
+                        $dir
+                    );
+                    break;
+                case 'modality':
+                    $query->orderBy(
+                        Modality::select('name')
+                            ->whereColumn('modalities.id', 'training_actions.modality_id')
+                            ->limit(1),
+                        $dir
+                    );
+                    break;
+                case 'provider':
+                    $query->orderBy(
+                        Provider::select('name')
+                            ->whereColumn('providers.id', 'training_actions.provider_id')
+                            ->limit(1),
+                        $dir
+                    );
+                    break;
+                case 'status':
+                    $query->orderBy('training_actions.active', $dir);
+                    break;
+                default:
+                    $query->orderBy('training_actions.name', 'asc');
+                    break;
+            }
+
+            $query->orderBy('training_actions.id', 'asc');
 
             if ($request->filled('perPage')) {
                 $perPage = (int) $request->perPage;
@@ -251,6 +313,13 @@ class TrainingActionController extends BaseController
                         'status' => 404,
                         'message' => 'Acción Formativa no encontrada'
                     ]);
+                }
+
+                $files = TrainingActionFile::where('training_action_id', $trainingAction->id)->get();
+                foreach ($files as $file) {
+                    if ($file->file_path && Storage::disk('local')->exists($file->file_path)) {
+                        Storage::disk('local')->delete($file->file_path);
+                    }
                 }
 
                 TrainingAction::destroy($id);

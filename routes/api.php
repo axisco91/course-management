@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\CompanyTypeController;
 use App\Http\Controllers\Api\CnaeController;
 use App\Http\Controllers\Api\CollaboratorController;
 use App\Http\Controllers\Api\TrainingActionController;
+use App\Http\Controllers\Api\TrainingActionFileController;
 use App\Http\Controllers\Api\ProfessionalFamilyController;
 use App\Http\Controllers\Api\ModalityController;
 use App\Http\Controllers\Api\TutoringController;
@@ -713,6 +714,14 @@ Route::middleware('auth:sanctum')->group( function () {
             Route::get('active', 'getActiveTrainingActions');
             Route::get('courses/{id}', 'getCourses');
             Route::get('{id}', 'show');
+        });
+
+        Route::prefix('{trainingActionId}/files')->controller(TrainingActionFileController::class)->group(function () {
+            Route::get('', 'index');
+            Route::post('', 'store');
+            Route::put('{fileId}', 'update');
+            Route::get('{fileId}/download', 'download');
+            Route::delete('{fileId}', 'destroy');
         });
     });
 

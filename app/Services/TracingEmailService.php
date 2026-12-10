@@ -126,6 +126,16 @@ class TracingEmailService
         return (string) $course->name;
     }
 
+    private function buildCourseName($course): string
+    {
+        $courseName = trim((string) ($course?->name ?? ''));
+        if ($courseName !== '') {
+            return $courseName;
+        }
+
+        return $this->buildFormativeActionLabel($course);
+    }
+
     private function templateVariables(Tracing $tracing, string $tutorName): array
     {
         $student = $tracing->student;
@@ -134,6 +144,7 @@ class TracingEmailService
         return [
             'student_name' => trim(implode(' ', array_filter([$student?->name, $student?->surname]))),
             'formative_action' => $this->buildFormativeActionLabel($course),
+            'course_name' => $this->buildCourseName($course),
             'tutor_name' => $tutorName,
             'subject_code' => $this->buildSubjectCode($course),
             'course_end_date' => $course?->end ? Carbon::parse($course->end)->format('d-m-Y') : '-',
@@ -224,10 +235,16 @@ class TracingEmailService
             return $tracing->fresh();
         }
 
-        $tracing->update([
+        $updates = [
             $messageField => 1,
             $dateField => Carbon::today()->toDateString(),
-        ]);
+        ];
+
+        if ($mailType === 'final' && in_array($options['final_result'] ?? null, ['apto', 'no_apto'], true)) {
+            $updates['suitability'] = $options['final_result'];
+        }
+
+        $tracing->update($updates);
 
         return $tracing->fresh();
     }

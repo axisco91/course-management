@@ -168,7 +168,7 @@ class EmailTemplateService
 
     private function defaults(): array
     {
-        $common = ['student_name', 'formative_action', 'tutor_name', 'subject_code', 'course_end_date'];
+        $common = ['student_name', 'formative_action', 'course_name', 'tutor_name', 'subject_code', 'course_end_date'];
 
         return [
             'greeting' => [

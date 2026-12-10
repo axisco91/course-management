@@ -229,6 +229,8 @@ class DashboardController extends BaseController
         $user = Auth::user();
         $from = Carbon::parse($validated['from'])->startOfDay()->format('Y-m-d');
         $to = Carbon::parse($validated['to'])->endOfDay()->format('Y-m-d');
+        $prevFrom = Carbon::parse($from)->subDay()->format('Y-m-d');
+        $prevTo = Carbon::parse($to)->subDay()->format('Y-m-d');
 
         $tracingsQuery = Tracing::tracing($mainCompanyId);
         if ($user?->teacher_id) {
@@ -252,14 +254,16 @@ class DashboardController extends BaseController
             ])
             ->where('courses.main_company_id', $mainCompanyId)
             ->where('courses.course_status_id', '!=', 4)
-            ->where(function ($query) use ($from, $to) {
+            ->where(function ($query) use ($from, $to, $prevFrom, $prevTo) {
                 $query->whereBetween(DB::raw('DATE(courses.beginning)'), [$from, $to])
                     ->orWhereBetween(DB::raw('DATE(courses.end)'), [$from, $to])
+                    ->orWhereBetween(DB::raw('DATE(courses.end)'), [$prevFrom, $prevTo])
                     ->orWhereBetween(DB::raw('DATE(courses.welcome_date)'), [$from, $to])
                     ->orWhereBetween(DB::raw('DATE(courses.quarter_date)'), [$from, $to])
                     ->orWhereBetween(DB::raw('DATE(courses.half_date)'), [$from, $to])
                     ->orWhereBetween(DB::raw('DATE(courses.three_quarters_date)'), [$from, $to])
-                    ->orWhereBetween(DB::raw('DATE(courses.final_date)'), [$from, $to]);
+                    ->orWhereBetween(DB::raw('DATE(courses.final_date)'), [$from, $to])
+                    ->orWhereBetween(DB::raw('DATE(courses.final_date)'), [$prevFrom, $prevTo]);
             })
             ->whereHas('registrations', function ($query) use ($mainCompanyId) {
                 $query->where('registrations.main_company_id', $mainCompanyId);
@@ -406,8 +410,12 @@ class DashboardController extends BaseController
                 continue;
             }
 
+            $courseEnd = $this->firstValidYmd($tracing->course?->end ?? null, $this->getTracingDateByKey($tracing, 'final'));
+            $finalEvalDate = $courseEnd !== '' ? Carbon::parse($courseEnd)->addDay()->format('Y-m-d') : '';
+
             $dates = [
-                ['label' => 'Fecha Fin', 'value' => $this->getTracingDateByKey($tracing, 'final'), 'check' => (int) ($tracing->final_message ?? 0)],
+                ['label' => 'Fin curso (Termina hoy)', 'value' => $courseEnd, 'check' => (int) ($tracing->one_week_message ?? 0)],
+                ['label' => 'Calificación final', 'value' => $finalEvalDate, 'check' => (int) ($tracing->final_message ?? 0)],
                 ['label' => '75%', 'value' => $this->getTracingDateByKey($tracing, 'three_quarters'), 'check' => (int) ($tracing->three_quarters_message ?? 0)],
                 ['label' => '50%', 'value' => $this->getTracingDateByKey($tracing, 'half'), 'check' => (int) ($tracing->half_message ?? 0)],
                 ['label' => 'Fecha Bienvenida', 'value' => $this->getTracingDateByKey($tracing, 'welcome'), 'check' => (int) ($tracing->welcome_message ?? 0)],
@@ -465,6 +473,7 @@ class DashboardController extends BaseController
             'tracings.quarter_date_sent',
             'tracings.half_date_sent',
             'tracings.three_quarters_date_sent',
+            'tracings.one_week_date_sent',
             'tracings.final_date_sent',
         ];
 
@@ -478,7 +487,10 @@ class DashboardController extends BaseController
             'final_date',
         ];
 
-        $query->where(function ($dateQuery) use ($tracingDateColumns, $courseDateColumns, $from, $to) {
+        $prevFrom = Carbon::parse($from)->subDay()->format('Y-m-d');
+        $prevTo = Carbon::parse($to)->subDay()->format('Y-m-d');
+
+        $query->where(function ($dateQuery) use ($tracingDateColumns, $courseDateColumns, $from, $to, $prevFrom, $prevTo) {
             foreach ($tracingDateColumns as $index => $column) {
                 $method = $index === 0 ? 'where' : 'orWhere';
                 $dateQuery->{$method}(function ($q) use ($column, $from, $to) {
@@ -487,13 +499,20 @@ class DashboardController extends BaseController
                 });
             }
 
-            $dateQuery->orWhereHas('course', function ($courseQuery) use ($courseDateColumns, $from, $to) {
-                $courseQuery->where(function ($courseDateQuery) use ($courseDateColumns, $from, $to) {
+            $dateQuery->orWhereHas('course', function ($courseQuery) use ($courseDateColumns, $from, $to, $prevFrom, $prevTo) {
+                $courseQuery->where(function ($courseDateQuery) use ($courseDateColumns, $from, $to, $prevFrom, $prevTo) {
                     foreach ($courseDateColumns as $index => $column) {
                         $method = $index === 0 ? 'where' : 'orWhere';
                         $courseDateQuery->{$method}(function ($q) use ($column, $from, $to) {
                             $q->whereDate($column, '>=', $from)
                                 ->whereDate($column, '<=', $to);
+                        });
+                    }
+
+                    foreach (['end', 'final_date'] as $column) {
+                        $courseDateQuery->orWhere(function ($q) use ($column, $prevFrom, $prevTo) {
+                            $q->whereDate($column, '>=', $prevFrom)
+                                ->whereDate($column, '<=', $prevTo);
                         });
                     }
                 });
@@ -517,6 +536,9 @@ class DashboardController extends BaseController
             $courseType = $this->resolveCourseType($tracing);
             $studentLabel = trim(($tracing->student_name ?? $tracing->student?->name ?? '') . ' ' . ($tracing->student_surname ?? $tracing->student?->surname ?? ''));
 
+            $courseEnd = $this->firstValidYmd($tracing->course?->end ?? null, $this->getTracingDateByKey($tracing, 'final'));
+            $finalEvalDate = $courseEnd !== '' ? Carbon::parse($courseEnd)->addDay()->format('Y-m-d') : '';
+
             $definitions = [
                 [
                     'kind' => 'start',
@@ -527,17 +549,29 @@ class DashboardController extends BaseController
                 ['key' => 'quarter', 'label' => '25%', 'message' => (int) ($tracing->quarter_message ?? 0)],
                 ['key' => 'half', 'label' => '50%', 'message' => (int) ($tracing->half_message ?? 0)],
                 ['key' => 'three_quarters', 'label' => '75%', 'message' => (int) ($tracing->three_quarters_message ?? 0)],
-                ['kind' => 'end', 'label' => 'Fin curso', 'message' => (int) ($tracing->final_message ?? 0)],
+                ['kind' => 'end', 'label' => 'Fin curso (Termina hoy)', 'message' => (int) ($tracing->one_week_message ?? 0)],
+                ['kind' => 'final', 'label' => 'Calificación final', 'message' => (int) ($tracing->final_message ?? 0)],
             ];
 
             foreach ($definitions as $definition) {
                 $date = match ($definition['kind'] ?? 'key') {
                     'start' => $this->firstValidYmd($tracing->course?->beginning ?? null),
-                    'end' => $this->firstValidYmd($tracing->course?->end ?? null, $this->getTracingDateByKey($tracing, 'final')),
+                    'end' => $courseEnd,
+                    'final' => $finalEvalDate,
                     default => $this->getTracingDateByKey($tracing, $definition['key']),
                 };
                 if (!$this->isDateInRange($date, $from, $to)) {
                     continue;
+                }
+
+                $meta = [
+                    'tracingId' => $tracing->id,
+                    'tracing' => $this->serializeTracingForCalendar($tracing),
+                    'dateKind' => $definition['kind'] ?? $definition['key'],
+                    'messageSent' => ($definition['messageSent'] ?? $definition['message']) === 1,
+                ];
+                if (($definition['kind'] ?? null) === 'final') {
+                    $meta['suitability'] = $tracing->suitability ?? null;
                 }
 
                 $events[] = [
@@ -545,12 +579,7 @@ class DashboardController extends BaseController
                     'start' => $date,
                     'color' => $this->getCourseTypeColor($courseType, $definition['message']),
                     'type' => 'tracing',
-                    'meta' => [
-                        'tracingId' => $tracing->id,
-                        'tracing' => $this->serializeTracingForCalendar($tracing),
-                        'dateKind' => $definition['kind'] ?? $definition['key'],
-                        'messageSent' => ($definition['messageSent'] ?? $definition['message']) === 1,
-                    ],
+                    'meta' => $meta,
                 ];
             }
         }
@@ -574,6 +603,7 @@ class DashboardController extends BaseController
             $courseHalf = $this->firstValidYmd($course->half_date ?? null);
             $courseThreeQuarters = $this->firstValidYmd($course->three_quarters_date ?? null);
             $courseEnd = $this->firstValidYmd($course->end ?? null, $course->final_date ?? null);
+            $courseFinalEval = $courseEnd !== '' ? Carbon::parse($courseEnd)->addDay()->format('Y-m-d') : '';
 
             foreach (($course->registrations ?? []) as $registration) {
                 if ($registration->tracing_id && $registration->tracing) {
@@ -591,7 +621,8 @@ class DashboardController extends BaseController
                     ['kind' => 'quarter', 'label' => '25%', 'date' => $courseQuarter],
                     ['kind' => 'half', 'label' => '50%', 'date' => $courseHalf],
                     ['kind' => 'three_quarters', 'label' => '75%', 'date' => $courseThreeQuarters],
-                    ['kind' => 'end', 'label' => 'Fin curso', 'date' => $courseEnd],
+                    ['kind' => 'end', 'label' => 'Fin curso (Termina hoy)', 'date' => $courseEnd],
+                    ['kind' => 'final', 'label' => 'Calificación final', 'date' => $courseFinalEval],
                 ];
 
                 foreach ($definitions as $definition) {
@@ -1103,7 +1134,9 @@ class DashboardController extends BaseController
             'quarter_date_sent' => $tracing->quarter_date_sent,
             'half_date_sent' => $tracing->half_date_sent,
             'three_quarters_date_sent' => $tracing->three_quarters_date_sent,
+            'one_week_date_sent' => $tracing->one_week_date_sent ?? null,
             'final_date_sent' => $tracing->final_date_sent,
+            'suitability' => $tracing->suitability ?? null,
         ];
     }
 
@@ -1132,7 +1165,9 @@ class DashboardController extends BaseController
             'quarter_date_sent' => null,
             'half_date_sent' => null,
             'three_quarters_date_sent' => null,
+            'one_week_date_sent' => null,
             'final_date_sent' => null,
+            'suitability' => null,
             'is_fallback' => true,
         ];
     }

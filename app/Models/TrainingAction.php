@@ -70,6 +70,11 @@ class TrainingAction extends Model
         return $this->hasMany(MoodleCourseTemplate::class);
     }
 
+    public function files()
+    {
+        return $this->hasMany(TrainingActionFile::class, 'training_action_id');
+    }
+
     public function scopeActive($query, int $mainCompanyId)
     {
         return $query
