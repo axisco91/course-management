@@ -41,18 +41,25 @@ class updateCoursesStatus extends Command
      */
     public function handle()
     {
-
+        $anulado = CourseStatus::where('name', 'ANULADO')->first();
         $courses = Course::all();
 
-        foreach ($courses as $course){
-            $anulado = CourseStatus::where('name', 'ANULADO')->first();
-            if ($anulado->id != $course->course_status_id) {
-                $course_status_id = CourseStatusHelper::updateCourseStatus($course->beginning, $course->end);
+        foreach ($courses as $course) {
+            if ($anulado && (int) $course->course_status_id === (int) $anulado->id) {
+                continue;
             }
 
-            $course->update([
-                'course_status_id' => $course_status_id
-            ]);
+            if (empty($course->beginning) || empty($course->end)) {
+                continue;
+            }
+
+            $course_status_id = CourseStatusHelper::updateCourseStatus($course->beginning, $course->end);
+
+            if ($course_status_id && (int) $course->course_status_id !== (int) $course_status_id) {
+                $course->update([
+                    'course_status_id' => $course_status_id
+                ]);
+            }
         }
 
         return 0;

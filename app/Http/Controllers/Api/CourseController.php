@@ -171,10 +171,8 @@ class CourseController extends BaseController
                     break;
 
                 case 'status':
-                    // si quieres por nombre del status (PENDIENTE/IMPARTICIÓN...) -> join course_statuses
-                    // $query->leftJoin('course_statuses', 'course_statuses.id', '=', 'courses.course_status_id');
-                    // $query->orderBy('course_statuses.name', $dir);
-                    $query->orderBy('courses.course_status_id', $dir);
+                    $query->leftJoin('course_statuses', 'course_statuses.id', '=', 'courses.course_status_id');
+                    $query->orderBy('course_statuses.name', $dir);
                     break;
 
                 default:
@@ -324,7 +322,7 @@ class CourseController extends BaseController
                 }
             }
             if ($requestedMode === 'automatic' && (int) ($course->moodle_provisioning_version ?? 1) >= 2) {
-                $categoryId = (int) ($course->moodle_category_id ?: $request->input('moodle_category_id'));
+                $categoryId = (int) ($request->input('moodle_category_id') ?: $course->moodle_category_id);
                 if (!$categoryId) {
                     throw new \RuntimeException('Selecciona la categoría Moodle de destino.');
                 }

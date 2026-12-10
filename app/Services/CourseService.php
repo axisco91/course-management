@@ -20,8 +20,10 @@ class CourseService
         $end = $this->normalizeDate($data['end'] ?? null);
         $course_info = Course::courseDates($beginning, $end);
         $anulado = CourseStatus::where('name', 'ANULADO')->first();
-        if (isset($data['canceled']) && $data['canceled'] == 1) {
+        if (isset($data['canceled']) && $data['canceled'] == 1 && $anulado) {
             $course_info['course_status_id'] = $anulado->id;
+        } elseif (!empty($data['course_status_id'])) {
+            $course_info['course_status_id'] = (int) $data['course_status_id'];
         }
 
         $course = Course::create([
@@ -87,10 +89,12 @@ class CourseService
      * Función para editar un curso
      */
     public function update(Course $course, array $data) {
+        $beginning = $this->normalizeDate($data['beginning'] ?? null);
+        $end = $this->normalizeDate($data['end'] ?? null);
 
         $course_info = Course::courseDates(
-           $data['beginning'],
-            $data['end']
+            $beginning,
+            $end
         );
 
         // Si se proporciona course_status_id en la solicitud, úsalo
@@ -103,6 +107,10 @@ class CourseService
             \Log::info('Course marked as canceled. Setting status to ANULADO (ID: ' . $anulado->id . ')');
         }
 
+        $previousMoodleMode = $course->moodle_mode ?? 'disabled';
+        $newMoodleMode = $data['moodle_mode'] ?? $previousMoodleMode;
+        $switchingToAutomatic = $newMoodleMode === 'automatic' && $previousMoodleMode !== 'automatic';
+
         $course->update([
             'name' => $data['name'],
             'training_action_id' => $data['training_action_id'],
@@ -110,24 +118,27 @@ class CourseService
             'course_type_id' => $data['course_type_id'],
             'teacher_id' => $data['teacher_id'],
             'web_platform_id' => $data['web_platform_id'] ?? null,
-            'moodle_mode' => $data['moodle_mode'] ?? $course->moodle_mode ?? 'disabled',
-            'moodle_category_id' => $course->moodle_category_id
-                ?: (!empty($data['moodle_category_id']) ? (int) $data['moodle_category_id'] : null),
-            'moodle_sync_status' => ($data['moodle_mode'] ?? $course->moodle_mode) === 'disabled'
+            'moodle_mode' => $newMoodleMode,
+            'moodle_course_id' => $switchingToAutomatic ? null : $course->moodle_course_id,
+            'moodle_shortname' => $switchingToAutomatic ? null : $course->moodle_shortname,
+            'moodle_category_id' => !empty($data['moodle_category_id'])
+                ? (int) $data['moodle_category_id']
+                : $course->moodle_category_id,
+            'moodle_sync_status' => $newMoodleMode === 'disabled'
                 ? 'disconnected'
                 : 'pending',
-            'beginning' => $data['beginning'],
-            'end' => $data['end'],
+            'beginning' => $beginning,
+            'end' => $end,
             'morning_schedule' => $data['morning_schedule'],
             'afternoon_schedule' => $data['afternoon_schedule'],
             'formation_center_id' => $data['formation_center_id'],
             'delivery_center_id' => $data['delivery_center_id'],
             'course_observation' => $data['course_observation'],
-            'welcome_date' => $data['beginning'],
+            'welcome_date' => $beginning,
             'quarter_date' => $course_info['quarter'],
             'half_date' => $course_info['half'],
             'three_quarters_date' => $course_info['three_quarters'],
-            'final_date' => $data['end'],
+            'final_date' => $end,
             'course_status_id' => $course_info['course_status_id'],
             'price' => $data['price'],
             'nebrija' => $data['nebrija'],
