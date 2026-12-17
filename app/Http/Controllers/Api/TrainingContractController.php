@@ -601,10 +601,16 @@ class TrainingContractController extends BaseController
             try {
                $mainCompanyId = GeneralHelpers::urlObtainCompanyId($request->headers->get('origin'), Auth::id());
                 $contract = TrainingContract::whereKey($id)->FilterMainCompany($mainCompanyId)->firstOrFail();
-                $passedIds = app(TrainingContractCompletionService::class)->passedTrainingActionIds($contract);
+                $completionService = app(TrainingContractCompletionService::class);
+                $passedIds = $completionService->passedTrainingActionIds($contract);
+                $takenIds = $completionService->takenTrainingActionIds($contract);
                 $specialties = TrainingAction::getSpecialties($id, $mainCompanyId)->get()
-                    ->each(function ($specialty) use ($passedIds) {
-                        $specialty->previously_passed_in_chain = $passedIds->contains((int) $specialty->id);
+                    ->each(function ($specialty) use ($passedIds, $takenIds) {
+                        $id = (int) $specialty->id;
+                        $passed = $passedIds->contains($id);
+                        $specialty->previously_passed = $passed;
+                        $specialty->previously_passed_in_chain = $passed;
+                        $specialty->previously_taken = !$passed && $takenIds->contains($id);
                     });
 
                 return $this->sendResponse(

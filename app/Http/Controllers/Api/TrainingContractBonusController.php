@@ -6,6 +6,7 @@ use App\Helpers\GeneralHelpers;
 use App\Http\Resources\TrainingContractBonusResource;
 use App\Models\TrainingContract;
 use App\Models\TrainingContractBonus;
+use App\Services\TrainingContractPeriod;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
@@ -83,8 +84,10 @@ class TrainingContractBonusController extends BaseController
         $total_months = count($months);
 
         // 3) Calcula importes y crea SOLO los faltantes
-        $total_bonus_first_year  = $trainingContract->bonus_hours_first_year  * 5;
-        $total_bonus_second_year = $trainingContract->bonus_hours_second_year * 5;
+        $periodHours = TrainingContractPeriod::bonusHours($trainingContract);
+        $firstYearLimit = TrainingContractPeriod::firstYearLimit($trainingContract);
+        $total_bonus_first_year  = $periodHours['first']  * 5;
+        $total_bonus_second_year = $periodHours['second'] * 5;
 
         foreach ($months as $idx => $date) {
             $ymKey = sprintf('%04d-%02d', $date->year, $date->month);
@@ -92,14 +95,29 @@ class TrainingContractBonusController extends BaseController
                 continue; // este mes ya estaba
             }
 
-            // ¿primer/segundo año?
-            $is_first_year = ($date->year == $beginning_date->year)
-                || ($date->year == $beginning_date->year + 1 && $date->month <= $beginning_date->month);
+            $monthStart = $date->copy()->startOfMonth();
+            $monthEnd = $date->copy()->endOfMonth();
+            $is_first_year = $monthEnd->lt($firstYearLimit);
+            $is_bridge_month = $monthStart->lt($firstYearLimit) && $monthEnd->gte($firstYearLimit);
 
             $amount_per_full_month = ($is_first_year ? $total_bonus_first_year : $total_bonus_second_year) / 12;
 
-            // prorrateos inicio/fin/puente (igual que tu lógica)
-            if ($idx === 0) {
+            // prorrateos inicio/fin/puente
+            if ($is_bridge_month) {
+                $days_in_month = $date->daysInMonth;
+                $effectiveStart = $idx === 0 ? $beginning_date->copy()->startOfDay() : $monthStart;
+                $effectiveEnd = $idx === $total_months - 1 ? $end_date->copy()->startOfDay() : $monthEnd->copy()->startOfDay();
+
+                $days_in_first_year = $effectiveStart->lt($firstYearLimit)
+                    ? $effectiveStart->diffInDays($firstYearLimit->copy()->min($effectiveEnd->copy()->addDay()))
+                    : 0;
+                $days_in_second_year = $effectiveEnd->gte($firstYearLimit)
+                    ? $firstYearLimit->copy()->max($effectiveStart)->diffInDays($effectiveEnd->copy()->addDay())
+                    : 0;
+
+                $amount = (($total_bonus_first_year  / 12) * ($days_in_first_year  / $days_in_month))
+                    + (($total_bonus_second_year / 12) * ($days_in_second_year / $days_in_month));
+            } elseif ($idx === 0) {
                 $days_in_first_month = $date->daysInMonth;
                 $days_in_contract_first_month = $days_in_first_month - $beginning_date->day + 1;
                 $amount = $amount_per_full_month * ($days_in_contract_first_month / $days_in_first_month);
@@ -108,21 +126,7 @@ class TrainingContractBonusController extends BaseController
                 $days_in_contract_last_month = $end_date->day;
                 $amount = $amount_per_full_month * ($days_in_contract_last_month / $days_in_last_month);
             } else {
-                if ($date->year == $beginning_date->year + 1 && $date->month == $beginning_date->month) {
-                    $days_in_month = $date->daysInMonth;
-                    // divide el mes “puente” entre año 1 y 2
-                    $boundary = $beginning_date->copy()->addYear()->startOfMonth();
-                    $startOfMonth = $date->copy()->startOfMonth();
-                    $endOfMonth   = $date->copy()->endOfMonth();
-
-                    $days_in_first_year  = max(0, min($days_in_month, $boundary->diffInDays($endOfMonth) - $boundary->diffInDays($startOfMonth)));
-                    $days_in_second_year = $days_in_month - $days_in_first_year;
-
-                    $amount = (($total_bonus_first_year  / 12) * ($days_in_first_year  / $days_in_month))
-                        + (($total_bonus_second_year / 12) * ($days_in_second_year / $days_in_month));
-                } else {
-                    $amount = $amount_per_full_month;
-                }
+                $amount = $amount_per_full_month;
             }
 
             $amount = round($amount / 5) * 5;
