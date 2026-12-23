@@ -441,6 +441,76 @@ class DashboardController extends BaseController
         ], trans('Obtenido con éxito'));
     }
 
+    public function expiringTrainingContracts(Request $request)
+    {
+        $mainCompanyId = $this->resolveMainCompanyId($request);
+        $user = Auth::user();
+        $today = Carbon::today();
+        $limit = Carbon::today()->addDays(30);
+
+        $query = TrainingContract::query()
+            ->select(
+                'training_contracts.id',
+                'training_contracts.number_cfa',
+                'training_contracts.company_id',
+                'training_contracts.student_id',
+                'training_contracts.end',
+                'training_contracts.training_contract_status_id'
+            )
+            ->with([
+                'company:id,name',
+                'student:id,name,surname',
+                'trainingContractStatus:id,name',
+            ])
+            ->leftJoin('training_contract_statuses', 'training_contract_statuses.id', '=', 'training_contracts.training_contract_status_id')
+            ->where('training_contracts.main_company_id', $mainCompanyId)
+            ->where(function ($statusQuery) {
+                $statusQuery->whereNull('training_contract_statuses.name')
+                    ->orWhereNotIn(DB::raw('UPPER(training_contract_statuses.name)'), self::EXCLUDED_CALENDAR_TRAINING_CONTRACT_STATUSES);
+            })
+            ->whereNotNull('training_contracts.end')
+            ->whereBetween(DB::raw('DATE(training_contracts.end)'), [$today->toDateString(), $limit->toDateString()]);
+
+        if ($user?->teacher_id) {
+            $query->whereExists(function ($subQuery) use ($user) {
+                $subQuery->select(DB::raw(1))
+                    ->from('training_contract_elements')
+                    ->join('courses', 'courses.id', '=', 'training_contract_elements.course_id')
+                    ->whereColumn('training_contract_elements.training_contract_id', 'training_contracts.id')
+                    ->where('courses.teacher_id', $user->teacher_id);
+            });
+        }
+
+        $contracts = $query
+            ->orderBy('training_contracts.end', 'asc')
+            ->get()
+            ->map(function ($contract) use ($today) {
+                $endDate = $this->normalizeDate($contract->end);
+                $daysRemaining = $endDate !== ''
+                    ? (int) $today->diffInDays(Carbon::parse($endDate)->startOfDay(), false)
+                    : null;
+
+                $studentName = trim(
+                    ($contract->student?->name ?? '') . ' ' . ($contract->student?->surname ?? '')
+                );
+
+                return [
+                    'id' => (int) $contract->id,
+                    'number_cfa' => $contract->number_cfa,
+                    'end' => $endDate,
+                    'days_remaining' => $daysRemaining,
+                    'student_name' => $studentName !== '' ? $studentName : 'Estudiante',
+                    'company_name' => (string) ($contract->company?->name ?? ''),
+                    'status_name' => (string) ($contract->trainingContractStatus?->name ?? ''),
+                ];
+            })
+            ->values();
+
+        return $this->sendResponse([
+            'contracts' => $contracts,
+        ], trans('Obtenido con éxito'));
+    }
+
     private function resolveMainCompanyId(Request $request): int
     {
         return (int) GeneralHelpers::urlObtainCompanyId($request->headers->get('origin'), Auth::id());

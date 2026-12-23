@@ -227,6 +227,7 @@ Route::middleware('auth:sanctum')->group( function () {
             Route::get('users-commissions-top', 'usersCommissionsTop');
             Route::get('calendar-events', 'calendarEvents');
             Route::get('tracing-notifications', 'tracingNotifications');
+            Route::get('expiring-training-contracts', 'expiringTrainingContracts');
         });
     });
 

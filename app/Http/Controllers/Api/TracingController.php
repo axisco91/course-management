@@ -10,6 +10,8 @@ use App\Models\Course;
 use App\Models\Student;
 use App\Models\Tracing;
 use App\Models\TrainingAction;
+use App\Models\TrainingContract;
+use App\Models\TrainingContractElement;
 use App\Models\User;
 use App\Models\WebPlatform;
 use App\Services\TracingEmailService;
@@ -266,6 +268,50 @@ class TracingController extends BaseController
                     ? 'Pendiente'
                     : ($tracing->questionnaire === 1 ? 'Realizado' : 'No realizado');
             }
+
+            $resolvedContractId = $tracing->training_contract_element?->training_contract_id;
+
+            if (!$resolvedContractId && $tracing->course_id && $tracing->student_id) {
+                $resolvedContractId = TrainingContractElement::query()
+                    ->join('training_contracts', 'training_contracts.id', '=', 'training_contract_elements.training_contract_id')
+                    ->where('training_contract_elements.course_id', $tracing->course_id)
+                    ->where('training_contracts.student_id', $tracing->student_id)
+                    ->where('training_contracts.main_company_id', $mainCompanyId)
+                    ->orderByDesc('training_contract_elements.id')
+                    ->value('training_contract_elements.training_contract_id');
+            }
+
+            if (!$resolvedContractId && $tracing->student_id && $tracing->company_id) {
+                $contracts = TrainingContract::query()
+                    ->where('student_id', $tracing->student_id)
+                    ->where('company_id', $tracing->company_id)
+                    ->where('main_company_id', $mainCompanyId)
+                    ->orderByDesc('id')
+                    ->get(['id', 'beginning', 'end', 'beginning_formation', 'end_formation', 'on_leave_date']);
+
+                $courseStart = $course?->beginning ? Carbon::parse($course->beginning)->format('Y-m-d') : null;
+                $courseEnd = $course?->end ? Carbon::parse($course->end)->format('Y-m-d') : $courseStart;
+
+                $matching = $contracts->first(function ($c) use ($courseStart, $courseEnd) {
+                    if (!$courseStart) {
+                        return true;
+                    }
+                    $cStart = $c->beginning_formation ?: ($c->beginning ?: $c->on_leave_date);
+                    $cEnd = $c->end_formation ?: $c->end;
+                    if ($cStart && $courseEnd && Carbon::parse($cStart)->format('Y-m-d') > $courseEnd) {
+                        return false;
+                    }
+                    if ($cEnd && Carbon::parse($cEnd)->format('Y-m-d') < $courseStart) {
+                        return false;
+                    }
+
+                    return true;
+                });
+
+                $resolvedContractId = $matching?->id ?? $contracts->first()?->id;
+            }
+
+            $tracing['training_contract_id'] = $resolvedContractId ? (int) $resolvedContractId : null;
 
             return $this->sendResponse(
                 [
